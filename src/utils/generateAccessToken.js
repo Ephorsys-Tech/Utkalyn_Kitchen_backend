@@ -1,16 +1,17 @@
+
 import jwt from "jsonwebtoken";
 
-const generateAccessToken = (admin) => {
+const generateAccessToken = (user) => {
     return jwt.sign(
         {
-            id: admin._id,
-            role: admin.role,
-            tokenVersion: admin.tokenVersion,
+            id: user._id,
+            role: user.role,
+            tokenVersion: user.tokenVersion,
         },
         process.env.ACCESS_TOKEN_SECRET,
         {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRE || "15m",
-        },
+            expiresIn: "7d",
+        }
     );
 };
 

@@ -1,12 +1,10 @@
+
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
 const adminSchema = new mongoose.Schema(
     {
-        // ======================================
         // BASIC INFORMATION
-        // ======================================
-
         name: {
             type: String,
             required: [true, "Admin Name is Required"],
@@ -34,10 +32,7 @@ const adminSchema = new mongoose.Schema(
             default: "admin",
         },
 
-        // ======================================
         // ACCOUNT STATUS
-        // ======================================
-
         isActive: {
             type: Boolean,
             default: true,
@@ -48,25 +43,13 @@ const adminSchema = new mongoose.Schema(
             default: false,
         },
 
-        // ======================================
         // TOKEN MANAGEMENT
-        // ======================================
-
-        refreshToken: {
-            type: String,
-            default: null,
-            select: false,
-        },
-
         tokenVersion: {
             type: Number,
             default: 0,
         },
 
-        // ======================================
         // SECURITY TRACKING
-        // ======================================
-
         lastLogin: {
             type: Date,
             default: null,
@@ -82,10 +65,7 @@ const adminSchema = new mongoose.Schema(
             default: null,
         },
 
-        // ======================================
         // FORGOT PASSWORD OTP
-        // ======================================
-
         resetOtp: {
             type: String,
             default: null,
@@ -106,23 +86,17 @@ const adminSchema = new mongoose.Schema(
     },
     {
         timestamps: true,
-    },
+    }
 );
 
-// ======================================
 // HASH PASSWORD BEFORE SAVE
-// ======================================
-
 adminSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
 
     this.password = await bcrypt.hash(this.password, 10);
 });
 
-// ======================================
 // COMPARE PASSWORD
-// ======================================
-
 adminSchema.methods.comparePassword = async function (password) {
     return await bcrypt.compare(password, this.password);
 };

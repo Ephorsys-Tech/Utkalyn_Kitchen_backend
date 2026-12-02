@@ -4,10 +4,7 @@ import bcrypt from "bcryptjs";
 
 const customerSchema = new mongoose.Schema(
     {
-        // ======================================
         // BASIC CUSTOMER INFORMATION
-        // ======================================
-
         fullName: {
             type: String,
             required: [true, "Customer Name is Required"],
@@ -42,25 +39,19 @@ const customerSchema = new mongoose.Schema(
             select: false,
         },
 
-        // ======================================
         // CUSTOMER PROFILE IMAGE
-        // ======================================
-
         profileImage: {
             url: {
                 type: String,
                 default: null,
             },
-
             publicId: {
                 type: String,
                 default: null,
             },
         },
-        // ======================================
-        // CUSTOMER ADDRESS
-        // ======================================
 
+        // CUSTOMER ADDRESS
         address: {
             houseNo: {
                 type: String,
@@ -111,10 +102,7 @@ const customerSchema = new mongoose.Schema(
             },
         },
 
-        // ======================================
         // CUSTOMER VERIFICATION
-        // ======================================
-
         isPhoneVerified: {
             type: Boolean,
             default: false,
@@ -131,10 +119,7 @@ const customerSchema = new mongoose.Schema(
             default: null,
         },
 
-        // ======================================
         // ACCOUNT STATUS
-        // ======================================
-
         accountStatus: {
             type: String,
             enum: ["pending", "active", "blocked", "suspended"],
@@ -151,10 +136,7 @@ const customerSchema = new mongoose.Schema(
             default: false,
         },
 
-        // ======================================
         // SUBSCRIPTION MANAGEMENT
-        // ======================================
-
         currentSubscription: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Subscription",
@@ -168,25 +150,13 @@ const customerSchema = new mongoose.Schema(
             },
         ],
 
-        // ======================================
         // TOKEN MANAGEMENT
-        // ======================================
-
-        refreshToken: {
-            type: String,
-            default: null,
-            select: false,
-        },
-
         tokenVersion: {
             type: Number,
             default: 0,
         },
 
-        // ======================================
         // SECURITY TRACKING
-        // ======================================
-
         lastLogin: {
             type: Date,
             default: null,
@@ -202,11 +172,7 @@ const customerSchema = new mongoose.Schema(
             default: null,
         },
 
-
-        // ======================================
         // PASSWORD RESET MANAGEMENT
-        // ======================================
-
         passwordResetTokenHash: {
             type: String,
             default: null,
@@ -219,11 +185,7 @@ const customerSchema = new mongoose.Schema(
             select: false,
         },
 
-
-        // ======================================
         // NOTIFICATION PREFERENCES
-        // ======================================
-
         notificationPreferences: {
             email: {
                 type: Boolean,
@@ -241,28 +203,19 @@ const customerSchema = new mongoose.Schema(
     }
 );
 
-// ======================================
 // HASH PASSWORD BEFORE SAVE
-// ======================================
-
 customerSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
 
     this.password = await bcrypt.hash(this.password, 10);
 });
 
-// ======================================
 // COMPARE PASSWORD
-// ======================================
-
 customerSchema.methods.comparePassword = async function (password) {
     return await bcrypt.compare(password, this.password);
 };
 
-// ======================================
 // CUSTOMER MODEL
-// ======================================
-
 const CustomerModel = mongoose.model("Customer", customerSchema);
 
 export default CustomerModel;

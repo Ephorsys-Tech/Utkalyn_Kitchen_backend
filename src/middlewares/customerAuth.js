@@ -1,112 +1,91 @@
 
-import jwt from 'jsonwebtoken'
-import ApiError from '../utils/ApiError.js'
-import CustomerModel from '../model/customer.model.js'
+import jwt from "jsonwebtoken";
+import ApiError from "../utils/ApiError.js";
+import CustomerModel from "../model/customer.model.js";
 
 const customerAuth = async (req, res, next) => {
     try {
-        let token
-
-        // ======================================
-        // GET TOKEN FROM HEADER
-        // ======================================
-
-        if (
-            req.headers.authorization &&
-            req.headers.authorization.startsWith('Bearer ')
-        ) {
-            token = req.headers.authorization.split(' ')[1]
-        }
+        // GET TOKEN FROM HTTPONLY COOKIE
+        const token = req.cookies?.customerAuthToken;
 
         if (!token) {
-            throw new ApiError(401, 'Access token is required')
+            throw new ApiError(401, "Please login to continue.");
         }
 
-        // ======================================
         // VERIFY TOKEN
-        // ======================================
-
-        let decoded
+        let decoded;
 
         try {
             decoded = jwt.verify(
                 token,
                 process.env.ACCESS_TOKEN_SECRET
-            )
+            );
         } catch (verifyError) {
-            if (verifyError.name === 'TokenExpiredError') {
-                throw new ApiError(401, 'Token expired')
+            if (verifyError.name === "TokenExpiredError") {
+                throw new ApiError(
+                    401,
+                    "Session expired. Please login again."
+                );
             }
 
-            throw new ApiError(401, 'Invalid token')
+            throw new ApiError(401, "Invalid authentication token.");
         }
 
-        // ======================================
         // FIND CUSTOMER
-        // ======================================
-
-        const customer = await CustomerModel.findById(decoded.id)
+        const customer = await CustomerModel.findById(decoded.id);
 
         if (!customer) {
-            throw new ApiError(401, 'Customer not found')
+            throw new ApiError(401, "Customer not found.");
         }
 
-        // ======================================
         // ACCOUNT CHECK
-        // ======================================
-
         if (!customer.isActive) {
-            throw new ApiError(403, 'Customer account is inactive')
+            throw new ApiError(403, "Customer account is inactive.");
         }
 
         if (customer.isBlocked) {
-            throw new ApiError(403, 'Customer account is blocked')
+            throw new ApiError(403, "Customer account is blocked.");
         }
 
-        // ======================================
         // PHONE VERIFICATION CHECK
-        // ======================================
-
         if (!customer.isPhoneVerified) {
-            throw new ApiError(403, 'Please verify your phone number')
+            throw new ApiError(
+                403,
+                "Please verify your phone number."
+            );
         }
 
-        // ======================================
         // ACCOUNT STATUS CHECK
-        // ======================================
-
-        if (customer.accountStatus !== 'active') {
-            throw new ApiError(403, 'Customer account is not active')
+        if (customer.accountStatus !== "active") {
+            throw new ApiError(
+                403,
+                "Customer account is not active."
+            );
         }
 
-        // ======================================
         // TOKEN VERSION CHECK
-        // ======================================
-
         if (decoded.tokenVersion !== customer.tokenVersion) {
             throw new ApiError(
                 401,
-                'Session expired. Please login again.'
-            )
+                "Session expired. Please login again."
+            );
         }
 
-        // ======================================
-        // ATTACH CUSTOMER TO REQUEST
-        // ======================================
+        // ATTACH CUSTOMER
+        req.customer = customer;
 
-        req.customer = customer
+        next();
 
-        next()
     } catch (error) {
         if (error instanceof ApiError) {
             return res.status(error.statusCode).json({
                 success: false,
-                message: error.message
-            })
+                message: error.message,
+            });
         }
 
-        next(error)
+        next(error);
     }
-}
+};
 
-export default customerAuth
+export default customerAuth;
