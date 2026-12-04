@@ -36,6 +36,7 @@ app.use("/api", limiter);
 const allowedOrigins = [
     "http://localhost:5173",
     "http://localhost:4173",
+    "https://utkalyn-kitchen-frontend-hu9q.vercel.app",
 ];
 
 app.use(
