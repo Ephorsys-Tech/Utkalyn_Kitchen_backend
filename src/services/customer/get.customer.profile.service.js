@@ -7,9 +7,8 @@ import ApiError from "../../utils/ApiError.js";
 // ======================================
 
 const getCustomerProfileService = async ({ customerId }) => {
-
     const customer = await CustomerModel.findById(customerId).select(
-        "fullName email phone altPhone profileImage address isPhoneVerified isEmailVerified accountStatus createdAt currentSubscription"
+        "fullName email phone altPhone profileImage address savedAddresses isPhoneVerified isEmailVerified accountStatus createdAt currentSubscription"
     );
 
     if (!customer) {

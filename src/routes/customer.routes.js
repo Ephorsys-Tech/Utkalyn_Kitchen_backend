@@ -25,6 +25,13 @@ import uploadCustomerProfileImageController from "../controllers/customer/upload
 
 import customerAuth from "../middlewares/customerAuth.js";
 import upload from "../middlewares/upload.middleware.js";
+import addCustomerAddressController from "../controllers/customer/add.customer.address.controller.js";
+import createCustomerSubscriptionController from "../controllers/customer/create.customer.subscription.controller.js";
+import createCustomerPaymentController from "../controllers/customer/create.customer.payment.controller.js";
+import verifyCustomerPaymentController from "../controllers/customer/verify.customer.payment.controller.js";
+import skipCustomerSubscriptionController from "../controllers/customer/skip.customer.subscription.controller.js";
+import getCustomerPaymentHistoryController from "../controllers/customer/get.customer.payment.history.controller.js";
+import getAllCustomerSubscriptionsController from "../controllers/customer/get.all.customer.subscriptions.controller.js";
 
 const customerRoutes = express.Router();
 
@@ -112,6 +119,17 @@ customerRoutes.patch(
     updateCustomerProfileController
 );
 
+
+// ======================================
+// ADD CUSTOMER ADDRESS
+// ======================================
+
+customerRoutes.post(
+    "/addresses",
+    customerAuth,
+    addCustomerAddressController
+);
+
 // ======================================
 // CUSTOMER PROFILE IMAGE UPLOAD
 // ======================================
@@ -122,5 +140,56 @@ customerRoutes.patch(
     upload.single("profileImage"),
     uploadCustomerProfileImageController
 );
+// ======================================
+// CREATE CUSTOMER SUBSCRIPTION
+// ======================================
+
+customerRoutes.post(
+    "/subscriptions",
+    customerAuth,
+    createCustomerSubscriptionController
+);
+
+// ======================================
+// CREATE CUSTOMER PAYMENT ORDER
+// ======================================
+
+customerRoutes.post(
+    "/payments/create-order",
+    customerAuth,
+    createCustomerPaymentController
+);
+
+// ======================================
+// VERIFY CUSTOMER PAYMENT
+// ======================================
+
+customerRoutes.post(
+    "/payments/verify",
+    customerAuth,
+    verifyCustomerPaymentController
+);
+
+// Skip customer subscription meals
+customerRoutes.post(
+    "/subscriptions/:subscriptionId/skips",
+    customerAuth,
+    skipCustomerSubscriptionController
+);
+
+
+customerRoutes.get(
+    "/subscriptions",
+    customerAuth,
+    getAllCustomerSubscriptionsController
+);
+
+customerRoutes.get(
+    "/payments/history",
+    customerAuth,
+    getCustomerPaymentHistoryController
+);
+
+
 
 export default customerRoutes;

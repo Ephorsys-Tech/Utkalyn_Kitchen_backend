@@ -4,7 +4,10 @@ import bcrypt from "bcryptjs";
 
 const customerSchema = new mongoose.Schema(
     {
+        // ======================================
         // BASIC CUSTOMER INFORMATION
+        // ======================================
+
         fullName: {
             type: String,
             required: [true, "Customer Name is Required"],
@@ -39,7 +42,10 @@ const customerSchema = new mongoose.Schema(
             select: false,
         },
 
+        // ======================================
         // CUSTOMER PROFILE IMAGE
+        // ======================================
+
         profileImage: {
             url: {
                 type: String,
@@ -51,7 +57,11 @@ const customerSchema = new mongoose.Schema(
             },
         },
 
-        // CUSTOMER ADDRESS
+        // ======================================
+        // REGISTERED CUSTOMER ADDRESS
+        // Address provided during registration
+        // ======================================
+
         address: {
             houseNo: {
                 type: String,
@@ -102,7 +112,72 @@ const customerSchema = new mongoose.Schema(
             },
         },
 
+        // ======================================
+        // ADDITIONAL SAVED CUSTOMER ADDRESSES
+        // Customer can add multiple addresses
+        // ======================================
+
+        savedAddresses: [
+            {
+                label: {
+                    type: String,
+                    enum: ["Home", "Work", "Other"],
+                    default: "Other",
+                },
+
+                houseNo: {
+                    type: String,
+                    required: [true, "House Number is Required"],
+                    trim: true,
+                },
+
+                street: {
+                    type: String,
+                    required: [true, "Street Address is Required"],
+                    trim: true,
+                },
+
+                landmark: {
+                    type: String,
+                    default: "",
+                    trim: true,
+                },
+
+                city: {
+                    type: String,
+                    required: [true, "City is Required"],
+                    trim: true,
+                },
+
+                state: {
+                    type: String,
+                    required: [true, "State is Required"],
+                    trim: true,
+                },
+
+                pincode: {
+                    type: String,
+                    required: [true, "Pincode is Required"],
+                    trim: true,
+                },
+
+                instructions: {
+                    type: String,
+                    default: "",
+                    trim: true,
+                },
+
+                createdAt: {
+                    type: Date,
+                    default: Date.now,
+                },
+            },
+        ],
+
+        // ======================================
         // CUSTOMER VERIFICATION
+        // ======================================
+
         isPhoneVerified: {
             type: Boolean,
             default: false,
@@ -119,7 +194,10 @@ const customerSchema = new mongoose.Schema(
             default: null,
         },
 
+        // ======================================
         // ACCOUNT STATUS
+        // ======================================
+
         accountStatus: {
             type: String,
             enum: ["pending", "active", "blocked", "suspended"],
@@ -136,7 +214,10 @@ const customerSchema = new mongoose.Schema(
             default: false,
         },
 
+        // ======================================
         // SUBSCRIPTION MANAGEMENT
+        // ======================================
+
         currentSubscription: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Subscription",
@@ -150,13 +231,19 @@ const customerSchema = new mongoose.Schema(
             },
         ],
 
+        // ======================================
         // TOKEN MANAGEMENT
+        // ======================================
+
         tokenVersion: {
             type: Number,
             default: 0,
         },
 
+        // ======================================
         // SECURITY TRACKING
+        // ======================================
+
         lastLogin: {
             type: Date,
             default: null,
@@ -172,7 +259,10 @@ const customerSchema = new mongoose.Schema(
             default: null,
         },
 
+        // ======================================
         // PASSWORD RESET MANAGEMENT
+        // ======================================
+
         passwordResetTokenHash: {
             type: String,
             default: null,
@@ -185,7 +275,10 @@ const customerSchema = new mongoose.Schema(
             select: false,
         },
 
+        // ======================================
         // NOTIFICATION PREFERENCES
+        // ======================================
+
         notificationPreferences: {
             email: {
                 type: Boolean,
@@ -203,19 +296,28 @@ const customerSchema = new mongoose.Schema(
     }
 );
 
+// ======================================
 // HASH PASSWORD BEFORE SAVE
+// ======================================
+
 customerSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
 
     this.password = await bcrypt.hash(this.password, 10);
 });
 
+// ======================================
 // COMPARE PASSWORD
+// ======================================
+
 customerSchema.methods.comparePassword = async function (password) {
     return await bcrypt.compare(password, this.password);
 };
 
+// ======================================
 // CUSTOMER MODEL
+// ======================================
+
 const CustomerModel = mongoose.model("Customer", customerSchema);
 
 export default CustomerModel;

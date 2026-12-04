@@ -60,16 +60,16 @@ const paymentSchema = new mongoose.Schema(
             default: "razorpay",
         },
 
+        // Razorpay Order ID
         razorpayOrderId: {
             type: String,
-            default: null,
             unique: true,
             sparse: true,
         },
 
+        // Razorpay Payment ID
         razorpayPaymentId: {
             type: String,
-            default: null,
             unique: true,
             sparse: true,
         },
@@ -154,11 +154,13 @@ const paymentSchema = new mongoose.Schema(
     }
 );
 
+// Customer payment history
 paymentSchema.index({
     customerId: 1,
     createdAt: -1,
 });
 
+// Subscription payment history
 paymentSchema.index({
     subscriptionId: 1,
     status: 1,

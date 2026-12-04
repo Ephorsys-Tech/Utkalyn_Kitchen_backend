@@ -1,6 +1,37 @@
 
 import mongoose from "mongoose";
 
+// Customer meal skip history
+const skipHistorySchema = new mongoose.Schema(
+    {
+        date: {
+            type: String,
+            required: true,
+        },
+
+        requestedAt: {
+            type: Date,
+            default: Date.now,
+        },
+
+        status: {
+            type: String,
+            enum: ["skipped"],
+            default: "skipped",
+        },
+
+        // Actual subscription extension applied for this skipped date
+        extensionDays: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+    },
+    {
+        timestamps: false,
+    }
+);
+
 const subscriptionSchema = new mongoose.Schema(
     {
         // Customer who purchased this subscription
@@ -24,6 +55,7 @@ const subscriptionSchema = new mongoose.Schema(
             name: {
                 type: String,
                 required: true,
+                trim: true,
             },
 
             planType: {
@@ -41,11 +73,13 @@ const subscriptionSchema = new mongoose.Schema(
             durationDays: {
                 type: Number,
                 required: true,
+                min: 1,
             },
 
             price: {
                 type: Number,
                 required: true,
+                min: 0,
             },
         },
 
@@ -54,6 +88,76 @@ const subscriptionSchema = new mongoose.Schema(
             type: String,
             enum: ["veg", "nonVeg"],
             required: true,
+        },
+
+        // Delivery address snapshot at subscription time
+        // Independent of customer's saved addresses
+        deliveryDetails: {
+            fullName: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            phone: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            email: {
+                type: String,
+                default: "",
+                trim: true,
+            },
+
+            houseNo: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            street: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            landmark: {
+                type: String,
+                default: "",
+                trim: true,
+            },
+
+            addressType: {
+                type: String,
+                enum: ["Home", "Work", "Other"],
+                required: true,
+            },
+
+            city: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            state: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            pincode: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+
+            instructions: {
+                type: String,
+                default: "",
+                trim: true,
+            },
         },
 
         // Subscription dates
@@ -98,10 +202,11 @@ const subscriptionSchema = new mongoose.Schema(
                 default: false,
             },
 
-            // null means unlimited skip days
+            // Maximum skip days allowed for this subscription
             maxSkipDays: {
                 type: Number,
                 default: 0,
+                min: 0,
             },
 
             maxExtensionDays: {
@@ -128,6 +233,18 @@ const subscriptionSchema = new mongoose.Schema(
                 default: 0,
                 min: 0,
             },
+        },
+
+        // Calendar: dates on which meals were skipped
+        skippedDates: {
+            type: [String],
+            default: [],
+        },
+
+        // Complete history of successfully skipped meals
+        skipHistory: {
+            type: [skipHistorySchema],
+            default: [],
         },
 
         // Payment reference

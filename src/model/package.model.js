@@ -68,20 +68,22 @@ const packageSchema = new mongoose.Schema(
                 default: false,
             },
 
-            // null means unlimited skips
             maxSkipDays: {
                 type: Number,
                 default: 0,
+                min: 0,
             },
 
             maxExtensionDays: {
                 type: Number,
                 default: 0,
+                min: 0,
             },
 
             advanceNoticeDays: {
                 type: Number,
                 default: 1,
+                min: 0,
             },
         },
 
@@ -125,7 +127,7 @@ packageSchema.pre("validate", function () {
         monthly: {
             durationDays: 30,
             allowed: true,
-            maxSkipDays: null,
+            maxSkipDays: 5,
             maxExtensionDays: 5,
         },
     };
@@ -136,7 +138,9 @@ packageSchema.pre("validate", function () {
         this.durationDays = policy.durationDays;
 
         this.skipPolicy = {
-            ...policy,
+            allowed: policy.allowed,
+            maxSkipDays: policy.maxSkipDays,
+            maxExtensionDays: policy.maxExtensionDays,
             advanceNoticeDays: 1,
         };
     }
