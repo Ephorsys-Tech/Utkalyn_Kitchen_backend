@@ -1,23 +1,22 @@
+
 import AdminModel from "../../model/admin.model.js";
 import ApiError from "../../utils/ApiError.js";
 
-
-const logoutAdminService = async ({ adminId, req }) => {
+const logoutAdminService = async ({ adminId }) => {
   const admin = await AdminModel.findById(adminId);
 
   if (!admin) {
-    throw new ApiError(404, "Admin not found");
+    throw new ApiError(404, "Admin not found.");
   }
 
-  admin.refreshToken = null;
+  // Invalidate all existing admin tokens
+  admin.tokenVersion = (admin.tokenVersion || 0) + 1;
 
-  // Invalidate all access tokens
-  admin.tokenVersion += 1;
+  await admin.save({ validateBeforeSave: false });
 
-  await admin.save();
-
-
-  return true;
+  return {
+    message: "Admin logged out successfully.",
+  };
 };
 
 export default logoutAdminService;
