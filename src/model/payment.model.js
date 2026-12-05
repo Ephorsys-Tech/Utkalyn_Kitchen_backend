@@ -23,23 +23,47 @@ const paymentSchema = new mongoose.Schema(
             required: true,
         },
 
-        // Package details at the time of payment
         packageSnapshot: {
-            name: {
-                type: String,
-                required: true,
-            },
-
+            name: { type: String, required: true },
             planType: {
                 type: String,
                 enum: ["trial", "weekly", "monthly"],
                 required: true,
             },
-
             mealPreference: {
                 type: String,
                 enum: ["both", "lunch", "dinner"],
                 required: true,
+            },
+        },
+
+        // Checkout details saved before payment.
+        checkoutSnapshot: {
+            foodPreference: {
+                type: String,
+                enum: ["veg", "nonVeg"],
+                required: true,
+            },
+            startDate: {
+                type: String,
+                required: true,
+            },
+            deliveryDetails: {
+                fullName: { type: String, required: true },
+                phone: { type: String, required: true },
+                email: { type: String, default: "" },
+                houseNo: { type: String, required: true },
+                street: { type: String, required: true },
+                landmark: { type: String, default: "" },
+                addressType: {
+                    type: String,
+                    enum: ["Home", "Work", "Other"],
+                    required: true,
+                },
+                city: { type: String, required: true },
+                state: { type: String, required: true },
+                pincode: { type: String, required: true },
+                instructions: { type: String, default: "" },
             },
         },
 
@@ -60,14 +84,12 @@ const paymentSchema = new mongoose.Schema(
             default: "razorpay",
         },
 
-        // Razorpay Order ID
         razorpayOrderId: {
             type: String,
             unique: true,
             sparse: true,
         },
 
-        // Razorpay Payment ID
         razorpayPaymentId: {
             type: String,
             unique: true,
@@ -113,19 +135,16 @@ const paymentSchema = new mongoose.Schema(
             default: "",
         },
 
-        // Refund tracking
         refund: {
             refundId: {
                 type: String,
                 default: null,
             },
-
             amount: {
                 type: Number,
                 default: 0,
                 min: 0,
             },
-
             status: {
                 type: String,
                 enum: [
@@ -136,7 +155,6 @@ const paymentSchema = new mongoose.Schema(
                 ],
                 default: "not_requested",
             },
-
             refundedAt: {
                 type: Date,
                 default: null,
@@ -154,13 +172,11 @@ const paymentSchema = new mongoose.Schema(
     }
 );
 
-// Customer payment history
 paymentSchema.index({
     customerId: 1,
     createdAt: -1,
 });
 
-// Subscription payment history
 paymentSchema.index({
     subscriptionId: 1,
     status: 1,
