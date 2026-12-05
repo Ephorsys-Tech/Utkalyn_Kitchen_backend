@@ -26,6 +26,19 @@ const createCustomerPaymentService = async (
     }
 
     // ======================================
+    // VALIDATE RAZORPAY CONFIGURATION
+    // ======================================
+
+    const razorpayKeyId = process.env.RAZORPAY_KEY_ID;
+
+    if (!razorpayKeyId) {
+        throw new ApiError(
+            500,
+            "Razorpay configuration is missing."
+        );
+    }
+
+    // ======================================
     // FETCH CUSTOMER SUBSCRIPTION
     // ======================================
 
@@ -38,15 +51,14 @@ const createCustomerPaymentService = async (
         throw new ApiError(404, "Subscription not found.");
     }
 
-    if (subscription.status !== "pending") {
+    if (
+        subscription.status !== "pending" ||
+        subscription.paymentStatus !== "pending"
+    ) {
         throw new ApiError(
             400,
-            "Payment is allowed only for pending subscriptions."
+            "This subscription is not awaiting payment."
         );
-    }
-
-    if (subscription.paymentStatus !== "pending") {
-        throw new ApiError(400, "This subscription is not awaiting payment.");
     }
 
     // ======================================
@@ -60,15 +72,17 @@ const createCustomerPaymentService = async (
     }
 
     const amountInPaise = Math.round(amount * 100);
-
-    if (amountInPaise < 100) {
-        throw new ApiError(400, "Payment amount must be at least ₹1.");
-    }
-
     const currency = "INR";
 
+    if (amountInPaise < 100) {
+        throw new ApiError(
+            400,
+            "Payment amount must be at least ₹1."
+        );
+    }
+
     // ======================================
-    // REUSE EXISTING UNPAID PAYMENT ORDER
+    // FIND EXISTING UNPAID PAYMENT
     // ======================================
 
     const existingPayment = await Payment.findOne({
@@ -76,25 +90,74 @@ const createCustomerPaymentService = async (
         customerId,
         status: { $in: ["created", "pending"] },
         razorpayOrderId: { $ne: null },
-    });
+    }).sort({ createdAt: -1 });
+
+    // ======================================
+    // CHECK EXISTING RAZORPAY ORDER
+    // ======================================
 
     if (existingPayment?.razorpayOrderId) {
-        return {
-            payment: existingPayment,
-            razorpay: {
-                key: process.env.RAZORPAY_KEY_ID,
-                orderId: existingPayment.razorpayOrderId,
-                amount: amountInPaise,
-                currency,
-            },
-        };
+        let existingOrder;
+
+        try {
+            existingOrder = await razorpay.orders.fetch(
+                existingPayment.razorpayOrderId
+            );
+        } catch (error) {
+            throw new ApiError(
+                502,
+                "Unable to check the existing Razorpay order. Please try again."
+            );
+        }
+
+        // Validate existing order details.
+        if (
+            existingOrder.amount !== amountInPaise ||
+            existingOrder.currency !== currency
+        ) {
+            throw new ApiError(
+                409,
+                "Existing Razorpay order amount or currency does not match."
+            );
+        }
+
+        // Never reopen an already-paid order.
+        if (existingOrder.status === "paid") {
+            throw new ApiError(
+                409,
+                "This payment has already been completed with Razorpay. Please refresh your subscriptions or contact support."
+            );
+        }
+
+        // Reuse only an unpaid order.
+        if (
+            existingOrder.status === "created" ||
+            existingOrder.status === "attempted"
+        ) {
+            return {
+                payment: existingPayment,
+                razorpay: {
+                    key: razorpayKeyId,
+                    orderId: existingOrder.id,
+                    amount: existingOrder.amount,
+                    currency: existingOrder.currency,
+                },
+            };
+        }
+
+        throw new ApiError(
+            409,
+            "The existing Razorpay order cannot be used. Please contact support."
+        );
     }
 
     // ======================================
-    // CREATE RAZORPAY ORDER
+    // CREATE NEW RAZORPAY ORDER
     // ======================================
 
-    const receipt = `sub_${subscription._id.toString().slice(-16)}_${Date.now()}`;
+    const receipt = `sub_${subscription._id
+        .toString()
+        .slice(-16)}_${Date.now()}`;
 
     let razorpayOrder;
 
@@ -144,8 +207,6 @@ const createCustomerPaymentService = async (
             receiptNumber: receipt,
         });
 
-        // Attach payment record to subscription.
-        // Subscription remains pending until verification.
         subscription.paymentId = payment._id;
         await subscription.save();
 
@@ -164,7 +225,7 @@ const createCustomerPaymentService = async (
     return {
         payment,
         razorpay: {
-            key: process.env.RAZORPAY_KEY_ID,
+            key: razorpayKeyId,
             orderId: razorpayOrder.id,
             amount: razorpayOrder.amount,
             currency: razorpayOrder.currency,

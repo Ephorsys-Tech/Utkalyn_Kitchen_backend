@@ -17,9 +17,8 @@ const verifyCustomerPaymentService = async (
     customerId,
     payload
 ) => {
-
     // ======================================
-    // VALIDATE REQUEST BODY
+    // VALIDATE REQUEST
     // ======================================
 
     if (!payload || typeof payload !== "object") {
@@ -37,8 +36,7 @@ const verifyCustomerPaymentService = async (
 
     if (
         !razorpay_order_id ||
-        !razorpay_payment_id ||
-        !razorpay_signature
+        !razorpay_payment_id
     ) {
         throw new ApiError(
             400,
@@ -51,7 +49,7 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // FIND PAYMENT
+    // FIND PAYMENT RECORD
     // ======================================
 
     const payment = await Payment.findOne({
@@ -64,73 +62,88 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // HANDLE ALREADY VERIFIED PAYMENT
+    // CHECK PAYMENT STATUS
     // ======================================
 
-    if (payment.status === "paid") {
+    const alreadyPaid = payment.status === "paid";
 
-        if (payment.razorpayPaymentId !== razorpay_payment_id) {
+    if (alreadyPaid) {
+        if (
+            payment.razorpayPaymentId !== razorpay_payment_id
+        ) {
             throw new ApiError(
                 409,
                 "Payment is already verified with another payment ID."
             );
         }
-
-        const subscription = await Subscription.findOne({
-            _id: payment.subscriptionId,
-            customerId,
-        });
-
-        if (!subscription) {
-            throw new ApiError(404, "Subscription not found.");
+    } else {
+        if (!["created", "pending"].includes(payment.status)) {
+            throw new ApiError(
+                400,
+                "This payment cannot be verified."
+            );
         }
 
-        return {
-            payment,
-            subscription,
-            alreadyVerified: true,
-        };
-    }
+        // ======================================
+        // VERIFY RAZORPAY SIGNATURE
+        // ======================================
 
-    if (!["created", "pending"].includes(payment.status)) {
-        throw new ApiError(
-            400,
-            "This payment cannot be verified."
+        if (!razorpay_signature) {
+            throw new ApiError(
+                400,
+                "Razorpay payment signature is required."
+            );
+        }
+
+        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+        if (!keySecret) {
+            throw new ApiError(
+                500,
+                "Razorpay configuration is missing."
+            );
+        }
+
+        const generatedSignature = crypto
+            .createHmac("sha256", keySecret)
+            .update(
+                `${razorpay_order_id}|${razorpay_payment_id}`
+            )
+            .digest("hex");
+
+        const isValidHex = /^[a-f0-9]+$/i.test(
+            razorpay_signature
         );
-    }
 
-    // ======================================
-    // VERIFY RAZORPAY SIGNATURE
-    // ======================================
+        if (!isValidHex) {
+            throw new ApiError(
+                400,
+                "Invalid payment signature."
+            );
+        }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-
-    if (!keySecret) {
-        throw new ApiError(
-            500,
-            "Razorpay configuration is missing."
+        const receivedBuffer = Buffer.from(
+            razorpay_signature,
+            "hex"
         );
-    }
 
-    const generatedSignature = crypto
-        .createHmac("sha256", keySecret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest("hex");
-
-    const receivedBuffer = Buffer.from(razorpay_signature, "hex");
-    const generatedBuffer = Buffer.from(generatedSignature, "hex");
-
-    if (
-        receivedBuffer.length !== generatedBuffer.length ||
-        !crypto.timingSafeEqual(
-            receivedBuffer,
-            generatedBuffer
-        )
-    ) {
-        throw new ApiError(
-            400,
-            "Invalid payment signature."
+        const generatedBuffer = Buffer.from(
+            generatedSignature,
+            "hex"
         );
+
+        if (
+            receivedBuffer.length !== generatedBuffer.length ||
+            !crypto.timingSafeEqual(
+                receivedBuffer,
+                generatedBuffer
+            )
+        ) {
+            throw new ApiError(
+                400,
+                "Invalid payment signature."
+            );
+        }
     }
 
     // ======================================
@@ -143,7 +156,6 @@ const verifyCustomerPaymentService = async (
         razorpayPayment = await razorpay.payments.fetch(
             razorpay_payment_id
         );
-
     } catch (error) {
         throw new ApiError(
             502,
@@ -159,17 +171,17 @@ const verifyCustomerPaymentService = async (
         razorpayPayment.order_id !== razorpay_order_id ||
         razorpayPayment.status !== "captured" ||
         Number(razorpayPayment.amount) !==
-        Math.round(payment.amount * 100) ||
+        Math.round(Number(payment.amount) * 100) ||
         razorpayPayment.currency !== payment.currency
     ) {
         throw new ApiError(
             400,
-            "Payment details do not match the order or payment is not captured."
+            "Payment details do not match or payment is not captured."
         );
     }
 
     // ======================================
-    // FIND SUBSCRIPTION
+    // FETCH SUBSCRIPTION
     // ======================================
 
     const subscription = await Subscription.findOne({
@@ -184,81 +196,131 @@ const verifyCustomerPaymentService = async (
         );
     }
 
-    if (
-        subscription.status !== "pending" ||
-        subscription.paymentStatus !== "pending"
-    ) {
-        throw new ApiError(
-            409,
-            "Subscription is no longer awaiting payment."
-        );
-    }
-
     // ======================================
-    // ACTIVATE SUBSCRIPTION TRANSACTIONALLY
+    // UPDATE DATABASE TRANSACTIONALLY
     // ======================================
 
     const session = await mongoose.startSession();
 
     try {
-
         await session.withTransaction(async () => {
 
             // ======================================
-            // UPDATE PAYMENT
+            // FETCH LATEST PAYMENT
             // ======================================
 
-            const paymentUpdate = await Payment.updateOne(
-                {
-                    _id: payment._id,
-                    customerId,
-                    status: { $in: ["created", "pending"] },
-                },
-                {
-                    $set: {
-                        razorpayPaymentId: razorpay_payment_id,
-                        paymentSignature: razorpay_signature,
-                        paymentMethod: razorpayPayment.method || "",
-                        status: "paid",
-                        paidAt: new Date(),
-                    },
-                },
-                { session }
-            );
+            const latestPayment = await Payment.findOne({
+                _id: payment._id,
+                customerId,
+            }).session(session);
 
-            if (paymentUpdate.modifiedCount !== 1) {
+            if (!latestPayment) {
                 throw new ApiError(
-                    409,
-                    "Payment has already been processed."
+                    404,
+                    "Payment record not found."
                 );
             }
 
             // ======================================
-            // ACTIVATE SUBSCRIPTION
+            // HANDLE CONCURRENT VERIFICATION
             // ======================================
 
-            const subscriptionUpdate = await Subscription.updateOne(
-                {
-                    _id: subscription._id,
-                    customerId,
-                    status: "pending",
-                    paymentStatus: "pending",
-                },
-                {
-                    $set: {
-                        paymentId: payment._id,
-                        paymentStatus: "paid",
-                        status: "active",
-                        activatedAt: new Date(),
-                    },
-                },
-                { session }
-            );
+            if (latestPayment.status === "paid") {
+                if (
+                    latestPayment.razorpayPaymentId !==
+                    razorpay_payment_id
+                ) {
+                    throw new ApiError(
+                        409,
+                        "Payment is already verified with another payment ID."
+                    );
+                }
+            } else {
+                if (
+                    !["created", "pending"].includes(
+                        latestPayment.status
+                    )
+                ) {
+                    throw new ApiError(
+                        409,
+                        "Payment has already been processed."
+                    );
+                }
 
-            if (subscriptionUpdate.modifiedCount !== 1) {
+                latestPayment.razorpayPaymentId =
+                    razorpay_payment_id;
+
+                latestPayment.paymentSignature =
+                    razorpay_signature;
+
+                latestPayment.paymentMethod =
+                    razorpayPayment.method || "";
+
+                latestPayment.status = "paid";
+                latestPayment.paidAt = new Date();
+
+                await latestPayment.save({ session });
+            }
+
+            // ======================================
+            // FETCH LATEST SUBSCRIPTION
+            // ======================================
+
+            const latestSubscription =
+                await Subscription.findOne({
+                    _id: payment.subscriptionId,
+                    customerId,
+                }).session(session);
+
+            if (!latestSubscription) {
+                throw new ApiError(
+                    404,
+                    "Subscription not found."
+                );
+            }
+
+            // ======================================
+            // ACTIVATE OR REPAIR SUBSCRIPTION
+            // ======================================
+
+            if (
+                latestSubscription.status === "pending" &&
+                latestSubscription.paymentStatus === "pending"
+            ) {
+                latestSubscription.paymentId = payment._id;
+                latestSubscription.paymentStatus = "paid";
+                latestSubscription.status = "active";
+                latestSubscription.activatedAt = new Date();
+
+                await latestSubscription.save({ session });
+
+            } else if (
+                latestSubscription.status === "active" &&
+                latestSubscription.paymentStatus === "paid"
+            ) {
+                // Already activated. Ensure it belongs
+                // to this payment record.
+
+                if (
+                    latestSubscription.paymentId &&
+                    latestSubscription.paymentId.toString() !==
+                    payment._id.toString()
+                ) {
+                    throw new ApiError(
+                        409,
+                        "Subscription is linked to another payment."
+                    );
+                }
+
+                if (!latestSubscription.paymentId) {
+                    latestSubscription.paymentId = payment._id;
+                    await latestSubscription.save({ session });
+                }
+
+            } else {
                 throw new ApiError(
                     409,
-                    "Subscription activation failed."
+                    "Subscription cannot be activated with its current status."
                 );
             }
 
@@ -266,17 +328,18 @@ const verifyCustomerPaymentService = async (
             // UPDATE CUSTOMER CURRENT SUBSCRIPTION
             // ======================================
 
-            const customerUpdate = await CustomerModel.updateOne(
-                {
-                    _id: customerId,
-                },
-                {
-                    $set: {
-                        currentSubscription: subscription._id,
+            const customerUpdate =
+                await CustomerModel.updateOne(
+                    {
+                        _id: customerId,
                     },
-                },
-                { session }
-            );
+                    {
+                        $set: {
+                            currentSubscription: payment.subscriptionId,
+                        },
+                    },
+                    { session }
+                );
 
             if (customerUpdate.matchedCount !== 1) {
                 throw new ApiError(
@@ -284,7 +347,6 @@ const verifyCustomerPaymentService = async (
                     "Customer not found."
                 );
             }
-
         });
 
     } finally {
@@ -300,7 +362,7 @@ const verifyCustomerPaymentService = async (
     );
 
     const updatedSubscription = await Subscription.findById(
-        subscription._id
+        payment.subscriptionId
     );
 
     // ======================================
@@ -310,7 +372,8 @@ const verifyCustomerPaymentService = async (
     return {
         payment: updatedPayment,
         subscription: updatedSubscription,
-        alreadyVerified: false,
+        alreadyVerified: alreadyPaid,
+        message: "Payment verified and subscription activated successfully.",
     };
 };
 

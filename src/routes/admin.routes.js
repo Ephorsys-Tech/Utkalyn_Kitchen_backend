@@ -1,13 +1,33 @@
+
 import express from "express";
+
+// ======================================
+// ADMIN AUTH CONTROLLERS
+// ======================================
+
 import registerAdminController from "../controllers/admin/register.admin.controller.js";
 import loginAdminController from "../controllers/admin/login.admin.controller.js";
 import refreshTokenController from "../controllers/admin/refreshToken.controller.js";
 import forgotPasswordController from "../controllers/admin/forgot.password.controller.js";
 import verifyForgotOtpController from "../controllers/admin/verify.forgot.otp.controller.js";
 import resetPasswordController from "../controllers/admin/reset.password.controller.js";
-import isAuthenticated from "../middlewares/isAuthenticated.js";
 import logoutAdminController from "../controllers/admin/logout.admin.controller.js";
 
+// ======================================
+// MIDDLEWARE
+// ======================================
+
+import isAuthenticated from "../middlewares/isAuthenticated.js";
+
+// ======================================
+// ADMIN CUSTOMER CONTROLLERS
+// ======================================
+
+import getAdminCustomersController from "../controllers/admin/get.admin.customers.controller.js";
+import getAdminCustomerDetailsController from "../controllers/admin/get.admin.customer.details.controller.js";
+import updateAdminCustomerController from "../controllers/admin/update.admin.customer.controller.js";
+import getAdminDashboardController from "../controllers/admin/get.admin.dashboard.controller.js";
+import getAdminTodayMealsController from "../controllers/admin/get.admin.today.meals.controller.js";
 
 const adminRoutes = express.Router();
 
@@ -16,19 +36,23 @@ const adminRoutes = express.Router();
 // ======================================
 
 adminRoutes.post("/register", registerAdminController);
+
 // ======================================
 // ADMIN LOGIN
 // ======================================
+
 adminRoutes.post("/login", loginAdminController);
 
 // ======================================
 // ADMIN REFRESH TOKEN
 // ======================================
+
 adminRoutes.post("/refresh-token", refreshTokenController);
 
 // ======================================
-// ADMIN PROFILE (PROTECTED TEST ROUTE)
+// ADMIN PROFILE
 // ======================================
+
 adminRoutes.get("/profile", isAuthenticated, (req, res) => {
     return res.status(200).json({
         success: true,
@@ -42,14 +66,63 @@ adminRoutes.get("/profile", isAuthenticated, (req, res) => {
     });
 });
 
+// ======================================
+// ADMIN FORGOT PASSWORD
+// ======================================
+
 adminRoutes.post("/forgot-password", forgotPasswordController);
+
 adminRoutes.post("/verify-forgot-otp", verifyForgotOtpController);
+
 adminRoutes.post("/reset-password", resetPasswordController);
 
 // ======================================
 // ADMIN LOGOUT
 // ======================================
 
-adminRoutes.post("/logout", isAuthenticated, logoutAdminController);
+adminRoutes.post(
+    "/logout",
+    isAuthenticated,
+    logoutAdminController
+);
+
+// ======================================
+// ADMIN CUSTOMER MANAGEMENT
+// ======================================
+
+// GET ALL CUSTOMERS
+adminRoutes.get(
+    "/customers",
+    isAuthenticated,
+    getAdminCustomersController
+);
+
+// GET CUSTOMER DETAILS
+adminRoutes.get(
+    "/customers/:customerId",
+    isAuthenticated,
+    getAdminCustomerDetailsController
+);
+
+
+// UPDATE CUSTOMER DETAILS
+adminRoutes.patch(
+    "/customers/:customerId",
+    isAuthenticated,
+    updateAdminCustomerController
+);
+
+
+adminRoutes.get(
+    "/dashboard",
+    isAuthenticated,
+    getAdminDashboardController
+);
+
+adminRoutes.get(
+    "/today-meals",
+    isAuthenticated,
+    getAdminTodayMealsController
+);
 
 export default adminRoutes;
