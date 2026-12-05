@@ -32,6 +32,7 @@ import verifyCustomerPaymentController from "../controllers/customer/verify.cust
 import skipCustomerSubscriptionController from "../controllers/customer/skip.customer.subscription.controller.js";
 import getCustomerPaymentHistoryController from "../controllers/customer/get.customer.payment.history.controller.js";
 import getAllCustomerSubscriptionsController from "../controllers/customer/get.all.customer.subscriptions.controller.js";
+import deleteCustomerSubscriptionController from "../controllers/customer/delete.customer.subscription.controller.js";
 
 const customerRoutes = express.Router();
 
@@ -191,5 +192,14 @@ customerRoutes.get(
 );
 
 
+// ======================================
+// DELETE UNPAID CUSTOMER SUBSCRIPTION
+// ======================================
+
+customerRoutes.delete(
+    "/subscriptions/:subscriptionId",
+    customerAuth,
+    deleteCustomerSubscriptionController
+);
 
 export default customerRoutes;
