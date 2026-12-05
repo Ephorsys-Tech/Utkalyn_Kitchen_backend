@@ -10,6 +10,85 @@ import CustomerModel from "../../model/customer.model.js";
 import ApiError from "../../utils/ApiError.js";
 
 // ======================================
+// SUBSCRIPTION PLAN RULES
+// Keep these aligned with package.model.js
+// ======================================
+
+const PLAN_RULES = {
+    trial: {
+        durationDays: 7,
+        skipPolicy: {
+            allowed: false,
+            maxSkipDays: 0,
+            maxExtensionDays: 0,
+            advanceNoticeDays: 1,
+        },
+    },
+
+    weekly: {
+        durationDays: 7,
+        skipPolicy: {
+            allowed: true,
+            maxSkipDays: 1,
+            maxExtensionDays: 1,
+            advanceNoticeDays: 1,
+        },
+    },
+
+    monthly: {
+        durationDays: 30,
+        skipPolicy: {
+            allowed: true,
+            maxSkipDays: 5,
+            maxExtensionDays: 5,
+            advanceNoticeDays: 1,
+        },
+    },
+};
+
+// ======================================
+// CALCULATE SUBSCRIPTION DATES
+// Same UTC date-only logic as subscription service
+// ======================================
+
+const getSubscriptionDates = (startDate, durationDays) => {
+    if (
+        typeof startDate !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(startDate)
+    ) {
+        throw new ApiError(400, "Invalid subscription start date.");
+    }
+
+    const start = new Date(`${startDate}T00:00:00.000Z`);
+
+    if (
+        Number.isNaN(start.getTime()) ||
+        start.toISOString().slice(0, 10) !== startDate
+    ) {
+        throw new ApiError(400, "Invalid subscription start date.");
+    }
+
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+
+    if (start < today) {
+        throw new ApiError(
+            400,
+            "Subscription start date cannot be in the past."
+        );
+    }
+
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + durationDays - 1);
+
+    return {
+        startDate: start,
+        originalEndDate: end,
+        currentEndDate: end,
+    };
+};
+
+// ======================================
 // VERIFY CUSTOMER PAYMENT
 // ======================================
 
@@ -18,7 +97,7 @@ const verifyCustomerPaymentService = async (
     payload
 ) => {
     // ======================================
-    // VALIDATE REQUEST
+    // 1. VALIDATE REQUEST
     // ======================================
 
     if (!payload || typeof payload !== "object") {
@@ -34,10 +113,7 @@ const verifyCustomerPaymentService = async (
         razorpay_signature,
     } = payload;
 
-    if (
-        !razorpay_order_id ||
-        !razorpay_payment_id
-    ) {
+    if (!razorpay_order_id || !razorpay_payment_id) {
         throw new ApiError(
             400,
             "Payment verification details are required."
@@ -49,7 +125,7 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // FIND PAYMENT RECORD
+    // 2. FIND PAYMENT RECORD
     // ======================================
 
     const payment = await Payment.findOne({
@@ -61,11 +137,11 @@ const verifyCustomerPaymentService = async (
         throw new ApiError(404, "Payment record not found.");
     }
 
-    // ======================================
-    // CHECK PAYMENT STATUS
-    // ======================================
-
     const alreadyPaid = payment.status === "paid";
+
+    // ======================================
+    // 3. CHECK PAYMENT STATUS
+    // ======================================
 
     if (alreadyPaid) {
         if (
@@ -85,7 +161,7 @@ const verifyCustomerPaymentService = async (
         }
 
         // ======================================
-        // VERIFY RAZORPAY SIGNATURE
+        // 4. VERIFY RAZORPAY SIGNATURE
         // ======================================
 
         if (!razorpay_signature) {
@@ -147,7 +223,7 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // FETCH PAYMENT FROM RAZORPAY
+    // 5. FETCH PAYMENT FROM RAZORPAY
     // ======================================
 
     let razorpayPayment;
@@ -164,7 +240,7 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // VERIFY PAYMENT DETAILS
+    // 6. VERIFY PAYMENT DETAILS
     // ======================================
 
     if (
@@ -181,30 +257,93 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // FETCH SUBSCRIPTION
+    // 7. VALIDATE CHECKOUT SNAPSHOT
     // ======================================
 
-    const subscription = await Subscription.findOne({
-        _id: payment.subscriptionId,
-        customerId,
-    });
+    const checkout = payment.checkoutSnapshot;
 
-    if (!subscription) {
+    if (!checkout) {
         throw new ApiError(
-            404,
-            "Subscription not found."
+            400,
+            "Checkout details are missing from the payment record."
+        );
+    }
+
+    const {
+        foodPreference,
+        startDate,
+        deliveryDetails,
+    } = checkout;
+
+    if (!["veg", "nonVeg"].includes(foodPreference)) {
+        throw new ApiError(
+            400,
+            "Invalid food preference in checkout details."
+        );
+    }
+
+    if (!deliveryDetails) {
+        throw new ApiError(
+            400,
+            "Delivery details are missing from checkout."
         );
     }
 
     // ======================================
-    // UPDATE DATABASE TRANSACTIONALLY
+    // 8. VALIDATE PACKAGE SNAPSHOT
+    // ======================================
+
+    const packageSnapshot = payment.packageSnapshot;
+
+    if (
+        !packageSnapshot ||
+        !packageSnapshot.name ||
+        !packageSnapshot.planType ||
+        !packageSnapshot.mealPreference
+    ) {
+        throw new ApiError(
+            400,
+            "Package details are missing from the payment record."
+        );
+    }
+
+    const planRules = PLAN_RULES[packageSnapshot.planType];
+
+    if (!planRules) {
+        throw new ApiError(
+            400,
+            "Invalid subscription plan type."
+        );
+    }
+
+    const durationDays = planRules.durationDays;
+    const packagePrice = Number(payment.amount);
+
+    if (
+        !Number.isFinite(packagePrice) ||
+        packagePrice < 0
+    ) {
+        throw new ApiError(
+            400,
+            "Invalid payment amount."
+        );
+    }
+
+    const dates = getSubscriptionDates(
+        startDate,
+        durationDays
+    );
+
+    // ======================================
+    // 9. START DATABASE TRANSACTION
     // ======================================
 
     const session = await mongoose.startSession();
 
+    let subscriptionId = null;
+
     try {
         await session.withTransaction(async () => {
-
             // ======================================
             // FETCH LATEST PAYMENT
             // ======================================
@@ -235,6 +374,26 @@ const verifyCustomerPaymentService = async (
                         "Payment is already verified with another payment ID."
                     );
                 }
+
+                // Subscription already created.
+                // Reuse it instead of creating another one.
+                if (latestPayment.subscriptionId) {
+                    const existingSubscription =
+                        await Subscription.findOne({
+                            _id: latestPayment.subscriptionId,
+                            customerId,
+                        }).session(session);
+
+                    if (!existingSubscription) {
+                        throw new ApiError(
+                            409,
+                            "Linked subscription record was not found."
+                        );
+                    }
+
+                    subscriptionId = existingSubscription._id;
+                    return;
+                }
             } else {
                 if (
                     !["created", "pending"].includes(
@@ -246,6 +405,10 @@ const verifyCustomerPaymentService = async (
                         "Payment has already been processed."
                     );
                 }
+
+                // ======================================
+                // MARK PAYMENT AS PAID
+                // ======================================
 
                 latestPayment.razorpayPaymentId =
                     razorpay_payment_id;
@@ -263,69 +426,95 @@ const verifyCustomerPaymentService = async (
             }
 
             // ======================================
-            // FETCH LATEST SUBSCRIPTION
+            // 10. CREATE SUBSCRIPTION AFTER PAYMENT
             // ======================================
 
-            const latestSubscription =
-                await Subscription.findOne({
-                    _id: payment.subscriptionId,
-                    customerId,
-                }).session(session);
+            const [newSubscription] = await Subscription.create(
+                [
+                    {
+                        customerId: latestPayment.customerId,
 
-            if (!latestSubscription) {
-                throw new ApiError(
-                    404,
-                    "Subscription not found."
-                );
-            }
+                        packageId: latestPayment.packageId,
+
+                        packageSnapshot: {
+                            name: packageSnapshot.name,
+                            planType: packageSnapshot.planType,
+                            mealPreference:
+                                packageSnapshot.mealPreference,
+                            durationDays,
+                            price: packagePrice,
+                        },
+
+                        foodPreference,
+
+                        deliveryDetails: {
+                            fullName:
+                                deliveryDetails.fullName?.trim(),
+                            phone:
+                                deliveryDetails.phone?.trim(),
+                            email:
+                                deliveryDetails.email
+                                    ?.trim()
+                                    .toLowerCase() || "",
+                            houseNo:
+                                deliveryDetails.houseNo?.trim(),
+                            street:
+                                deliveryDetails.street?.trim(),
+                            landmark:
+                                deliveryDetails.landmark?.trim() || "",
+                            addressType:
+                                deliveryDetails.addressType,
+                            city:
+                                deliveryDetails.city?.trim(),
+                            state:
+                                deliveryDetails.state?.trim(),
+                            pincode:
+                                String(
+                                    deliveryDetails.pincode || ""
+                                ).trim(),
+                            instructions:
+                                deliveryDetails.instructions?.trim() || "",
+                        },
+
+                        startDate: dates.startDate,
+                        originalEndDate: dates.originalEndDate,
+                        currentEndDate: dates.currentEndDate,
+
+                        totalServiceDays: durationDays,
+                        completedServiceDays: 0,
+                        remainingServiceDays: durationDays,
+
+                        skipPolicy: {
+                            ...planRules.skipPolicy,
+                        },
+
+                        skipUsage: {
+                            usedSkipDays: 0,
+                            extendedDays: 0,
+                        },
+
+                        paymentId: latestPayment._id,
+                        paymentStatus: "paid",
+                        status: "active",
+                        activatedAt: new Date(),
+                    },
+                ],
+                { session }
+            );
+
+            subscriptionId = newSubscription._id;
 
             // ======================================
-            // ACTIVATE OR REPAIR SUBSCRIPTION
+            // 11. LINK SUBSCRIPTION TO PAYMENT
             // ======================================
 
-            if (
-                latestSubscription.status === "pending" &&
-                latestSubscription.paymentStatus === "pending"
-            ) {
-                latestSubscription.paymentId = payment._id;
-                latestSubscription.paymentStatus = "paid";
-                latestSubscription.status = "active";
-                latestSubscription.activatedAt = new Date();
+            latestPayment.subscriptionId =
+                newSubscription._id;
 
-                await latestSubscription.save({ session });
-
-            } else if (
-                latestSubscription.status === "active" &&
-                latestSubscription.paymentStatus === "paid"
-            ) {
-                // Already activated. Ensure it belongs
-                // to this payment record.
-
-                if (
-                    latestSubscription.paymentId &&
-                    latestSubscription.paymentId.toString() !==
-                    payment._id.toString()
-                ) {
-                    throw new ApiError(
-                        409,
-                        "Subscription is linked to another payment."
-                    );
-                }
-
-                if (!latestSubscription.paymentId) {
-                    latestSubscription.paymentId = payment._id;
-                    await latestSubscription.save({ session });
-                }
-
-            } else {
-                throw new ApiError(
-                    409,
-                    "Subscription cannot be activated with its current status."
-                );
-            }
+            await latestPayment.save({ session });
 
             // ======================================
-            // UPDATE CUSTOMER CURRENT SUBSCRIPTION
+            // 12. UPDATE CUSTOMER HISTORY
             // ======================================
 
             const customerUpdate =
@@ -334,8 +523,11 @@ const verifyCustomerPaymentService = async (
                         _id: customerId,
                     },
                     {
+                        $addToSet: {
+                            subscriptionHistory: newSubscription._id,
+                        },
                         $set: {
-                            currentSubscription: payment.subscriptionId,
+                            currentSubscription: newSubscription._id,
                         },
                     },
                     { session }
@@ -354,7 +546,7 @@ const verifyCustomerPaymentService = async (
     }
 
     // ======================================
-    // FETCH UPDATED RECORDS
+    // 13. FETCH UPDATED RECORDS
     // ======================================
 
     const updatedPayment = await Payment.findById(
@@ -362,18 +554,19 @@ const verifyCustomerPaymentService = async (
     );
 
     const updatedSubscription = await Subscription.findById(
-        payment.subscriptionId
+        subscriptionId
     );
 
     // ======================================
-    // RETURN RESULT
+    // 14. RETURN RESPONSE
     // ======================================
 
     return {
         payment: updatedPayment,
         subscription: updatedSubscription,
         alreadyVerified: alreadyPaid,
-        message: "Payment verified and subscription activated successfully.",
+        message:
+            "Payment verified and subscription activated successfully.",
     };
 };
 

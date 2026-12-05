@@ -8,6 +8,9 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import hpp from "hpp";
+import razorpayWebhookController from "./controllers/customer/razorpay.webhook.controller.js";
+
+// Razorpay Webhook Controller
 
 const app = express();
 
@@ -17,10 +20,20 @@ const app = express();
 app.use(helmet());
 
 // ---------------------------------------------
+// RAZORPAY WEBHOOK
+// IMPORTANT: Must be before express.json()
+// ---------------------------------------------
+app.post(
+    "/api/v1/customer/payments/webhook",
+    express.raw({ type: "application/json" }),
+    razorpayWebhookController
+);
+
+// ---------------------------------------------
 // Rate Limiting
 // ---------------------------------------------
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 Minutes
+    windowMs: 15 * 60 * 1000,
     max: 100,
     message: {
         success: false,
@@ -66,7 +79,7 @@ app.use(cookieParser());
 // ---------------------------------------------
 // Security Middleware
 // ---------------------------------------------
-app.use(hpp()); // HTTP Parameter Pollution Protection
+app.use(hpp());
 
 // ---------------------------------------------
 // Logger
