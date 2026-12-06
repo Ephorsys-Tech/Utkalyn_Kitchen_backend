@@ -58,22 +58,13 @@ const registerCustomerService = async ({
     });
 
     // ======================================
-    // SEND MOBILE OTP USING TWILIO
+    // SEND MOBILE OTP USING APITXT
     // ======================================
 
-    try {
-
-        await sendCustomerOtpService({
-            phone: customer.phone,
-        });
-
-    } catch (error) {
-
-        // Remove pending customer if OTP sending fails
-        await CustomerModel.findByIdAndDelete(customer._id);
-
-        throw error;
-    }
+    await sendCustomerOtpService({
+        phone: customer.phone,
+        purpose: "registration",
+    });
 
     // ======================================
     // RETURN RESPONSE

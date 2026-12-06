@@ -2,7 +2,23 @@
 import crypto from "crypto";
 import CustomerModel from "../../model/customer.model.js";
 import ApiError from "../../utils/ApiError.js";
-import twilioClient from "../../config/twilio.js";
+
+// ======================================
+// HASH OTP
+// ======================================
+
+const hashOTP = (otp) => {
+    const secret = process.env.OTP_SECRET;
+
+    if (!secret) {
+        throw new ApiError(500, "OTP configuration is missing.");
+    }
+
+    return crypto
+        .createHmac("sha256", secret)
+        .update(otp)
+        .digest("hex");
+};
 
 // ======================================
 // VERIFY CUSTOMER FORGOT OTP SERVICE
@@ -11,14 +27,14 @@ import twilioClient from "../../config/twilio.js";
 const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
 
     // ======================================
-    // CHECK REQUIRED FIELDS
+    // VALIDATE REQUIRED FIELDS
     // ======================================
 
     if (!identifier || !otp) {
-        throw new ApiError(400, "Email/Phone and OTP are Required.");
+        throw new ApiError(400, "Email/Phone and OTP are required.");
     }
 
-    if (!/^\d{6}$/.test(otp)) {
+    if (!/^\d{6}$/.test(String(otp))) {
         throw new ApiError(400, "Please enter a valid 6-digit OTP.");
     }
 
@@ -28,12 +44,14 @@ const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
 
     const value = identifier.trim();
 
+    const isEmail = value.includes("@");
+
     const customer = await CustomerModel.findOne({
         $or: [
             { email: value.toLowerCase() },
             { phone: value },
         ],
-    });
+    }).select("+otpHash +otpExpiresAt");
 
     if (!customer) {
         throw new ApiError(404, "Customer account not found.");
@@ -43,7 +61,11 @@ const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
     // CHECK CUSTOMER STATUS
     // ======================================
 
-    if (customer.isBlocked || customer.accountStatus !== "active" || !customer.isActive) {
+    if (
+        customer.isBlocked ||
+        customer.accountStatus !== "active" ||
+        !customer.isActive
+    ) {
         throw new ApiError(403, "Your account is not active.");
     }
 
@@ -52,18 +74,86 @@ const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
     }
 
     // ======================================
-    // VERIFY OTP USING TWILIO
+    // CHECK OTP EXISTS
     // ======================================
 
-    const verificationCheck = await twilioClient.verify.v2
-        .services(process.env.TWILIO_VERIFY_SERVICE_SID)
-        .verificationChecks.create({
-            to: customer.phone,
-            code: otp,
-        });
+    if (!customer.otpHash || !customer.otpExpiresAt) {
+        throw new ApiError(
+            400,
+            "OTP not found. Please request a new OTP."
+        );
+    }
 
-    if (verificationCheck.status !== "approved") {
-        throw new ApiError(400, "Invalid or expired OTP.");
+    // ======================================
+    // CHECK OTP EXPIRY
+    // ======================================
+
+    if (customer.otpExpiresAt.getTime() < Date.now()) {
+
+        customer.otpHash = null;
+        customer.otpExpiresAt = null;
+        customer.otpAttempts = 0;
+        customer.otpLastSentAt = null;
+
+        await customer.save();
+
+        throw new ApiError(
+            400,
+            "OTP has expired. Please request a new OTP."
+        );
+    }
+
+    // ======================================
+    // CHECK MAXIMUM ATTEMPTS
+    // ======================================
+
+    if (customer.otpAttempts >= 5) {
+
+        customer.otpHash = null;
+        customer.otpExpiresAt = null;
+        customer.otpAttempts = 0;
+        customer.otpLastSentAt = null;
+
+        await customer.save();
+
+        throw new ApiError(
+            429,
+            "Maximum OTP attempts exceeded. Please request a new OTP."
+        );
+    }
+
+    // ======================================
+    // VERIFY OTP HASH
+    // ======================================
+
+    const submittedHash = hashOTP(String(otp));
+
+    const storedHashBuffer = Buffer.from(customer.otpHash, "hex");
+    const submittedHashBuffer = Buffer.from(submittedHash, "hex");
+
+    const isValid =
+        storedHashBuffer.length === submittedHashBuffer.length &&
+        crypto.timingSafeEqual(
+            storedHashBuffer,
+            submittedHashBuffer
+        );
+
+    // ======================================
+    // INVALID OTP
+    // ======================================
+
+    if (!isValid) {
+
+        customer.otpAttempts += 1;
+
+        const remainingAttempts = 5 - customer.otpAttempts;
+
+        await customer.save();
+
+        throw new ApiError(
+            400,
+            `Invalid OTP. ${remainingAttempts} attempts remaining.`
+        );
     }
 
     // ======================================
@@ -78,7 +168,7 @@ const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
         .digest("hex");
 
     // ======================================
-    // SAVE RESET TOKEN
+    // SAVE PASSWORD RESET TOKEN
     // ======================================
 
     customer.passwordResetTokenHash = resetTokenHash;
@@ -87,6 +177,15 @@ const verifyForgotOtpCustomerService = async ({ identifier, otp }) => {
     customer.passwordResetTokenExpire = new Date(
         Date.now() + 10 * 60 * 1000
     );
+
+    // ======================================
+    // CLEAR OTP DATA
+    // ======================================
+
+    customer.otpHash = null;
+    customer.otpExpiresAt = null;
+    customer.otpAttempts = 0;
+    customer.otpLastSentAt = null;
 
     await customer.save();
 

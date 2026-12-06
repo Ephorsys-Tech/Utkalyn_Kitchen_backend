@@ -14,7 +14,10 @@ const forgotPasswordCustomerService = async ({ identifier }) => {
     // ======================================
 
     if (!identifier) {
-        throw new ApiError(400, "Email or Phone Number is Required.");
+        throw new ApiError(
+            400,
+            "Email or Phone Number is Required."
+        );
     }
 
     // ======================================
@@ -43,7 +46,10 @@ const forgotPasswordCustomerService = async ({ identifier }) => {
     }
 
     if (!customer.isPhoneVerified) {
-        throw new ApiError(403, "Your mobile number is not verified.");
+        throw new ApiError(
+            403,
+            "Your mobile number is not verified."
+        );
     }
 
     if (!customer.isActive || customer.accountStatus !== "active") {
@@ -56,6 +62,7 @@ const forgotPasswordCustomerService = async ({ identifier }) => {
 
     await sendCustomerOtpService({
         phone: customer.phone,
+        purpose: "forgot-password",
     });
 
     // ======================================
