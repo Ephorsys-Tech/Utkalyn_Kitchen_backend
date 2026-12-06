@@ -59,7 +59,6 @@ const customerSchema = new mongoose.Schema(
 
         // ======================================
         // REGISTERED CUSTOMER ADDRESS
-        // Address provided during registration
         // ======================================
 
         address: {
@@ -114,7 +113,6 @@ const customerSchema = new mongoose.Schema(
 
         // ======================================
         // ADDITIONAL SAVED CUSTOMER ADDRESSES
-        // Customer can add multiple addresses
         // ======================================
 
         savedAddresses: [
@@ -191,6 +189,33 @@ const customerSchema = new mongoose.Schema(
         verifiedVia: {
             type: String,
             enum: ["phone", null],
+            default: null,
+        },
+
+        // ======================================
+        // APITXT OTP MANAGEMENT
+        // ======================================
+
+        otpHash: {
+            type: String,
+            default: null,
+            select: false,
+        },
+
+        otpExpiresAt: {
+            type: Date,
+            default: null,
+            select: false,
+        },
+
+        otpAttempts: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+
+        otpLastSentAt: {
+            type: Date,
             default: null,
         },
 
