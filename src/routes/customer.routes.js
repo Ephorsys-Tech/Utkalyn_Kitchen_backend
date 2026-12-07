@@ -33,6 +33,8 @@ import skipCustomerSubscriptionController from "../controllers/customer/skip.cus
 import getCustomerPaymentHistoryController from "../controllers/customer/get.customer.payment.history.controller.js";
 import getAllCustomerSubscriptionsController from "../controllers/customer/get.all.customer.subscriptions.controller.js";
 import deleteCustomerSubscriptionController from "../controllers/customer/delete.customer.subscription.controller.js";
+import createSubscriptionRequestController from "../controllers/customer/create.subscription.request.controller.js";
+import getCustomerSubscriptionRequestsController from "../controllers/customer/get.customer.subscription.requests.controller.js";
 
 const customerRoutes = express.Router();
 
@@ -140,6 +142,23 @@ customerRoutes.patch(
     customerAuth,
     upload.single("profileImage"),
     uploadCustomerProfileImageController
+);
+
+// ======================================
+// REQUEST  SUBSCRIPTION
+// ======================================
+customerRoutes.post(
+    "/subscription-requests",
+    customerAuth,
+    createSubscriptionRequestController
+);
+// ======================================
+// LIST  SUBSCRIPTION
+// ======================================
+customerRoutes.get(
+    "/subscription-requests",
+    customerAuth,
+    getCustomerSubscriptionRequestsController
 );
 // ======================================
 // CREATE CUSTOMER SUBSCRIPTION

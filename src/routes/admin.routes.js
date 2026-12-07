@@ -29,6 +29,12 @@ import updateAdminCustomerController from "../controllers/admin/update.admin.cus
 import getAdminDashboardController from "../controllers/admin/get.admin.dashboard.controller.js";
 import getAdminTodayMealsController from "../controllers/admin/get.admin.today.meals.controller.js";
 
+// ======================================
+// ADMIN SUBSCRIPTION REQUEST CONTROLLER
+// ======================================
+
+import adminSubscriptionRequestController from "../controllers/admin/adminSubscriptionRequest.controller.js";
+
 const adminRoutes = express.Router();
 
 // ======================================
@@ -104,7 +110,6 @@ adminRoutes.get(
     getAdminCustomerDetailsController
 );
 
-
 // UPDATE CUSTOMER DETAILS
 adminRoutes.patch(
     "/customers/:customerId",
@@ -112,6 +117,9 @@ adminRoutes.patch(
     updateAdminCustomerController
 );
 
+// ======================================
+// ADMIN DASHBOARD
+// ======================================
 
 adminRoutes.get(
     "/dashboard",
@@ -119,10 +127,39 @@ adminRoutes.get(
     getAdminDashboardController
 );
 
+// ======================================
+// ADMIN TODAY MEALS
+// ======================================
+
 adminRoutes.get(
     "/today-meals",
     isAuthenticated,
     getAdminTodayMealsController
+);
+
+// ======================================
+// ADMIN SUBSCRIPTION REQUEST MANAGEMENT
+// ======================================
+
+// GET ALL SUBSCRIPTION REQUESTS
+adminRoutes.get(
+    "/subscription-requests",
+    isAuthenticated,
+    adminSubscriptionRequestController
+);
+
+// GET SINGLE SUBSCRIPTION REQUEST
+adminRoutes.get(
+    "/subscription-requests/:id",
+    isAuthenticated,
+    adminSubscriptionRequestController
+);
+
+// CONTACT / VERIFY / DELIVERY / APPROVE / ALTERNATIVE / REJECT / PAYMENT REQUEST
+adminRoutes.patch(
+    "/subscription-requests/:id/:action",
+    isAuthenticated,
+    adminSubscriptionRequestController
 );
 
 export default adminRoutes;

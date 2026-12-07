@@ -13,11 +13,16 @@ const createPackageService = async (payload) => {
     return await Package.create(payload);
 };
 
+
 const getAllPackagesService = async (filters = {}) => {
     const query = {};
 
     if (filters.planType) {
         query.planType = filters.planType;
+    }
+
+    if (filters.foodPreference) {
+        query.foodPreference = filters.foodPreference;
     }
 
     if (filters.mealPreference) {
@@ -52,6 +57,7 @@ const getAllPackagesService = async (filters = {}) => {
     };
 };
 
+
 const getSinglePackageService = async (slug) => {
     const packageData = await Package.findOne({ slug });
 
@@ -62,6 +68,7 @@ const getSinglePackageService = async (slug) => {
     return packageData;
 };
 
+
 const updatePackageService = async (slug, payload) => {
     const packageData = await Package.findOne({ slug });
 
@@ -69,9 +76,11 @@ const updatePackageService = async (slug, payload) => {
         throw new Error("Package not found");
     }
 
-    // Do not allow clients to change system-managed fields
+    // Allowed fields for package update.
     const allowedFields = [
         "name",
+        "foodPreference",
+        "mealPreference",
         "description",
         "price",
         "image",
@@ -91,6 +100,7 @@ const updatePackageService = async (slug, payload) => {
     return packageData;
 };
 
+
 const deletePackageService = async (slug) => {
     const packageData = await Package.findOne({ slug });
 
@@ -98,12 +108,14 @@ const deletePackageService = async (slug) => {
         throw new Error("Package not found");
     }
 
-    // Soft delete: preserve package history
+    // Soft deactivate package.
     packageData.isActive = false;
+
     await packageData.save();
 
     return packageData;
 };
+
 
 export {
     createPackageService,
