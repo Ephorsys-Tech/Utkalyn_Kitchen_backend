@@ -1,5 +1,6 @@
 
 import CustomerModel from "../../model/customer.model.js";
+import Counter from "../../model/counter.model.js";
 import ApiError from "../../utils/ApiError.js";
 import sendCustomerOtpService from "./send.customer.otp.service.js";
 
@@ -15,6 +16,12 @@ const registerCustomerService = async ({
     password,
     address,
 }) => {
+    // ======================================
+    // NORMALIZE CUSTOMER DETAILS
+    // ======================================
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedPhone = phone.trim();
 
     // ======================================
     // CHECK EXISTING CUSTOMER
@@ -22,30 +29,52 @@ const registerCustomerService = async ({
 
     const existingCustomer = await CustomerModel.findOne({
         $or: [
-            { email: email.toLowerCase().trim() },
-            { phone: phone.trim() },
+            { email: normalizedEmail },
+            { phone: normalizedPhone },
         ],
     });
 
     if (existingCustomer) {
-
-        if (existingCustomer.email === email.toLowerCase().trim()) {
-            throw new ApiError(409, "Customer already exists with this email.");
+        if (existingCustomer.email === normalizedEmail) {
+            throw new ApiError(
+                409,
+                "Customer already exists with this email."
+            );
         }
 
-        if (existingCustomer.phone === phone.trim()) {
-            throw new ApiError(409, "Customer already exists with this phone number.");
+        if (existingCustomer.phone === normalizedPhone) {
+            throw new ApiError(
+                409,
+                "Customer already exists with this phone number."
+            );
         }
     }
+
+    // ======================================
+    // GENERATE UNIQUE CUSTOMER ID
+    // ======================================
+
+    const counter = await Counter.findOneAndUpdate(
+        { _id: "customerId" },
+        { $inc: { seq: 1 } },
+        {
+            new: true,
+            upsert: true,
+            setDefaultsOnInsert: true,
+        }
+    );
+
+    const customerId = `UTK-${String(counter.seq).padStart(6, "0")}`;
 
     // ======================================
     // CREATE CUSTOMER
     // ======================================
 
     const customer = await CustomerModel.create({
+        customerId,
         fullName,
-        email,
-        phone,
+        email: normalizedEmail,
+        phone: normalizedPhone,
         altPhone,
         password,
         address,
@@ -73,6 +102,7 @@ const registerCustomerService = async ({
     return {
         customer: {
             id: customer._id,
+            customerId: customer.customerId,
             fullName: customer.fullName,
             email: customer.email,
             phone: customer.phone,

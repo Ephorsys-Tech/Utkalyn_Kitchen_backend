@@ -5,6 +5,18 @@ import bcrypt from "bcryptjs";
 const customerSchema = new mongoose.Schema(
     {
         // ======================================
+        // CUSTOMER ID
+        // ======================================
+
+        customerId: {
+            type: String,
+            required: true,
+            unique: true,
+            immutable: true,
+            trim: true,
+        },
+
+        // ======================================
         // BASIC CUSTOMER INFORMATION
         // ======================================
 

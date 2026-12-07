@@ -1,4 +1,3 @@
-
 import {
     createPackageService,
     getAllPackagesService,
@@ -9,12 +8,24 @@ import {
 
 const createPackageController = async (req, res) => {
     try {
-        const { name, planType, mealPreference, price } = req.body;
+        const {
+            name,
+            planType,
+            foodPreference,
+            mealPreference,
+            price,
+        } = req.body;
 
-        if (!name || !planType || !mealPreference || price === undefined) {
+        if (
+            !name ||
+            !planType ||
+            !foodPreference ||
+            !mealPreference ||
+            price === undefined
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Name, plan type, meal preference and price are required",
+                message: "Name, plan type, food preference, meal preference and price are required",
             });
         }
 
@@ -22,6 +33,13 @@ const createPackageController = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Invalid plan type",
+            });
+        }
+
+        if (!["veg", "nonVeg"].includes(foodPreference)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid food preference. Select veg or nonVeg",
             });
         }
 
@@ -39,12 +57,16 @@ const createPackageController = async (req, res) => {
             });
         }
 
-        const slug = `${planType}-${mealPreference}`;
+        // Include foodPreference to avoid Veg/Non-Veg slug conflicts.
+        const slug = `${planType}-${mealPreference}-${foodPreference}`;
 
         const packageData = await createPackageService({
             ...req.body,
             name: name.trim(),
             slug,
+            planType,
+            foodPreference,
+            mealPreference,
             price: Number(price),
         });
 
@@ -53,13 +75,19 @@ const createPackageController = async (req, res) => {
             message: "Package created successfully",
             data: packageData,
         });
+
     } catch (error) {
-        return res.status(error.message.includes("already exists") ? 409 : 400).json({
+        const statusCode = error.message.includes("already exists")
+            ? 409
+            : 400;
+
+        return res.status(statusCode).json({
             success: false,
             message: error.message,
         });
     }
 };
+
 
 const getAllPackagesController = async (req, res) => {
     try {
@@ -71,6 +99,7 @@ const getAllPackagesController = async (req, res) => {
             data: result.packages,
             pagination: result.pagination,
         });
+
     } catch (error) {
         return res.status(500).json({
             success: false,
@@ -78,6 +107,7 @@ const getAllPackagesController = async (req, res) => {
         });
     }
 };
+
 
 const getSinglePackageController = async (req, res) => {
     try {
@@ -88,6 +118,7 @@ const getSinglePackageController = async (req, res) => {
             message: "Package fetched successfully",
             data: packageData,
         });
+
     } catch (error) {
         return res.status(404).json({
             success: false,
@@ -96,8 +127,43 @@ const getSinglePackageController = async (req, res) => {
     }
 };
 
+
 const updatePackageController = async (req, res) => {
     try {
+        const { foodPreference, mealPreference, price } = req.body;
+
+        // Validate food preference only when supplied.
+        if (
+            foodPreference !== undefined &&
+            !["veg", "nonVeg"].includes(foodPreference)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid food preference. Select veg or nonVeg",
+            });
+        }
+
+        // Validate meal preference only when supplied.
+        if (
+            mealPreference !== undefined &&
+            !["both", "lunch", "dinner"].includes(mealPreference)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid meal preference",
+            });
+        }
+
+        if (
+            price !== undefined &&
+            (!Number.isFinite(Number(price)) || Number(price) < 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid package price",
+            });
+        }
+
         const packageData = await updatePackageService(
             req.params.slug,
             req.body
@@ -108,6 +174,7 @@ const updatePackageController = async (req, res) => {
             message: "Package updated successfully",
             data: packageData,
         });
+
     } catch (error) {
         return res.status(400).json({
             success: false,
@@ -115,6 +182,7 @@ const updatePackageController = async (req, res) => {
         });
     }
 };
+
 
 const deletePackageController = async (req, res) => {
     try {
@@ -124,6 +192,7 @@ const deletePackageController = async (req, res) => {
             success: true,
             message: "Package deactivated successfully",
         });
+
     } catch (error) {
         return res.status(404).json({
             success: false,
@@ -131,6 +200,7 @@ const deletePackageController = async (req, res) => {
         });
     }
 };
+
 
 export {
     createPackageController,

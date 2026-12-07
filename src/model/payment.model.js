@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 const paymentSchema = new mongoose.Schema(
@@ -7,6 +6,14 @@ const paymentSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Customer",
             required: true,
+            index: true,
+        },
+
+        // Null for the existing normal checkout flow.
+        subscriptionRequestId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "SubscriptionLead",
+            default: null,
             index: true,
         },
 
@@ -35,9 +42,18 @@ const paymentSchema = new mongoose.Schema(
                 enum: ["both", "lunch", "dinner"],
                 required: true,
             },
+            price: {
+                type: Number,
+                min: 0,
+                default: null,
+            },
+            durationDays: {
+                type: Number,
+                min: 1,
+                default: null,
+            },
         },
 
-        // Checkout details saved before payment.
         checkoutSnapshot: {
             foodPreference: {
                 type: String,
@@ -180,6 +196,11 @@ paymentSchema.index({
 paymentSchema.index({
     subscriptionId: 1,
     status: 1,
+});
+
+paymentSchema.index({
+    subscriptionRequestId: 1,
+    customerId: 1,
 });
 
 const Payment = mongoose.model("Payment", paymentSchema);
