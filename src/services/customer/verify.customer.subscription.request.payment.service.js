@@ -1,3 +1,4 @@
+
 import crypto from "crypto";
 import mongoose from "mongoose";
 
@@ -7,6 +8,7 @@ import Subscription from "../../model/subscription.model.js";
 import CustomerModel from "../../model/customer.model.js";
 import SubscriptionLead from "../../model/subscription.lead.model.js";
 import ApiError from "../../utils/ApiError.js";
+import generateAndSendInvoice from "./invoice.service.js";
 
 const PLAN_RULES = {
     trial: {
@@ -423,18 +425,57 @@ const verifyCustomerSubscriptionRequestPaymentService = async (
         await session.endSession();
     }
 
+    // Fetch updated payment and subscription.
     const [updatedPayment, updatedSubscription] =
         await Promise.all([
             Payment.findById(payment._id),
             Subscription.findById(subscriptionId),
         ]);
 
+    // Generate PDF invoice and send it by email.
+    let invoice = null;
+    let invoiceEmailSent = false;
+
+    try {
+        invoice = await generateAndSendInvoice({
+            payment: updatedPayment,
+            subscription: updatedSubscription,
+        });
+
+        invoiceEmailSent = Boolean(invoice?.emailSentAt);
+
+        console.log(
+            "INVOICE PROCESSED SUCCESSFULLY:",
+            invoice?.invoiceNumber
+        );
+
+        console.log(
+            "INVOICE EMAIL SENT:",
+            invoiceEmailSent
+        );
+
+    } catch (error) {
+        console.error(
+            "INVOICE GENERATION / EMAIL FAILED:",
+            error
+        );
+    }
+
     return {
         payment: updatedPayment,
         subscription: updatedSubscription,
         alreadyVerified,
-        message:
-            "Payment verified and subscription activated successfully.",
+
+        invoice: invoice
+            ? {
+                invoiceNumber: invoice.invoiceNumber,
+                emailSent: invoiceEmailSent,
+            }
+            : null,
+
+        message: alreadyVerified
+            ? "Payment was already verified successfully."
+            : "Payment verified and subscription activated successfully.",
     };
 };
 
