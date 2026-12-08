@@ -1,59 +1,43 @@
-import dotenv from "dotenv";
-dotenv.config();
-import nodemailer from "nodemailer";
+import transporter from "../nodemailer.config.js";
 
-console.log("EMAIL_USER =>", process.env.EMAIL_USER);
-console.log(
-  "EMAIL_PASS =>",
-  process.env.EMAIL_PASS ? "Loaded ✅" : "Missing ❌",
-);
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.hostinger.com",
-  port: 465,
-  secure: true,
-
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
-
-// SMTP Verify
-transporter.verify((error, success) => {
-  if (error) {
-    console.log("SMTP ERROR ❌");
-    console.log(error);
-  } else {
-    console.log("SMTP CONNECTED ✅");
-  }
-});
-
-export const sendMail = async (to, subject, html) => {
+const sendMail = async (
+  to,
+  subject,
+  html,
+  attachments = []
+) => {
   try {
-    console.log("==================================");
-    console.log("SENDING EMAIL...");
-    console.log("TO :", to);
-    console.log("SUBJECT :", subject);
-    console.log("FROM :", process.env.EMAIL_USER);
-    console.log("==================================");
+    if (!to) {
+      throw new Error("Recipient email is required.");
+    }
 
-    const info = await transporter.sendMail({
+    const mailOptions = {
       from: process.env.EMAIL_USER,
       to,
       subject,
       html,
-    });
+      attachments,
+    };
 
+    const info = await transporter.sendMail(mailOptions);
+
+    console.log("==================================");
     console.log("EMAIL SENT SUCCESSFULLY ✅");
-    console.log("Message ID :", info.messageId);
-    console.log("Response :", info.response);
+    console.log("TO:", to);
+    console.log("SUBJECT:", subject);
+    console.log("MESSAGE ID:", info.messageId);
+    console.log("==================================");
 
     return info;
+
   } catch (error) {
-    console.log("EMAIL SEND FAILED ❌");
-    console.log(error);
+    console.error("EMAIL SEND FAILED ❌");
+    console.error(error);
 
     throw error;
   }
 };
+
+export default sendMail;
+export { sendMail };

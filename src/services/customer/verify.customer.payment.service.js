@@ -8,10 +8,11 @@ import Subscription from "../../model/subscription.model.js";
 import CustomerModel from "../../model/customer.model.js";
 
 import ApiError from "../../utils/ApiError.js";
+import generateAndSendInvoice from "./invoice.service.js";
+
 
 // ======================================
 // SUBSCRIPTION PLAN RULES
-// Keep these aligned with package.model.js
 // ======================================
 
 const PLAN_RULES = {
@@ -48,7 +49,6 @@ const PLAN_RULES = {
 
 // ======================================
 // CALCULATE SUBSCRIPTION DATES
-// Same UTC date-only logic as subscription service
 // ======================================
 
 const getSubscriptionDates = (startDate, durationDays) => {
@@ -96,6 +96,7 @@ const verifyCustomerPaymentService = async (
     customerId,
     payload
 ) => {
+
     // ======================================
     // 1. VALIDATE REQUEST
     // ======================================
@@ -144,6 +145,7 @@ const verifyCustomerPaymentService = async (
     // ======================================
 
     if (alreadyPaid) {
+
         if (
             payment.razorpayPaymentId !== razorpay_payment_id
         ) {
@@ -152,7 +154,9 @@ const verifyCustomerPaymentService = async (
                 "Payment is already verified with another payment ID."
             );
         }
+
     } else {
+
         if (!["created", "pending"].includes(payment.status)) {
             throw new ApiError(
                 400,
@@ -233,6 +237,8 @@ const verifyCustomerPaymentService = async (
             razorpay_payment_id
         );
     } catch (error) {
+        console.error("RAZORPAY FETCH ERROR:", error);
+
         throw new ApiError(
             502,
             "Unable to verify payment with Razorpay."
@@ -343,7 +349,9 @@ const verifyCustomerPaymentService = async (
     let subscriptionId = null;
 
     try {
+
         await session.withTransaction(async () => {
+
             // ======================================
             // FETCH LATEST PAYMENT
             // ======================================
@@ -365,6 +373,7 @@ const verifyCustomerPaymentService = async (
             // ======================================
 
             if (latestPayment.status === "paid") {
+
                 if (
                     latestPayment.razorpayPaymentId !==
                     razorpay_payment_id
@@ -375,9 +384,9 @@ const verifyCustomerPaymentService = async (
                     );
                 }
 
-                // Subscription already created.
-                // Reuse it instead of creating another one.
+                // Reuse existing subscription
                 if (latestPayment.subscriptionId) {
+
                     const existingSubscription =
                         await Subscription.findOne({
                             _id: latestPayment.subscriptionId,
@@ -392,9 +401,12 @@ const verifyCustomerPaymentService = async (
                     }
 
                     subscriptionId = existingSubscription._id;
+
                     return;
                 }
+
             } else {
+
                 if (
                     !["created", "pending"].includes(
                         latestPayment.status
@@ -450,28 +462,38 @@ const verifyCustomerPaymentService = async (
                         deliveryDetails: {
                             fullName:
                                 deliveryDetails.fullName?.trim(),
+
                             phone:
                                 deliveryDetails.phone?.trim(),
+
                             email:
                                 deliveryDetails.email
                                     ?.trim()
                                     .toLowerCase() || "",
+
                             houseNo:
                                 deliveryDetails.houseNo?.trim(),
+
                             street:
                                 deliveryDetails.street?.trim(),
+
                             landmark:
                                 deliveryDetails.landmark?.trim() || "",
+
                             addressType:
                                 deliveryDetails.addressType,
+
                             city:
                                 deliveryDetails.city?.trim(),
+
                             state:
                                 deliveryDetails.state?.trim(),
+
                             pincode:
                                 String(
                                     deliveryDetails.pincode || ""
                                 ).trim(),
+
                             instructions:
                                 deliveryDetails.instructions?.trim() || "",
                         },
@@ -557,14 +579,60 @@ const verifyCustomerPaymentService = async (
         subscriptionId
     );
 
+    if (!updatedPayment || !updatedSubscription) {
+        throw new ApiError(
+            500,
+            "Payment or subscription record could not be retrieved."
+        );
+    }
+
     // ======================================
-    // 14. RETURN RESPONSE
+    // 14. GENERATE AND SEND INVOICE
+    // ======================================
+
+    let invoice = null;
+    let invoiceEmailSent = false;
+
+    try {
+
+        invoice = await generateAndSendInvoice({
+            payment: updatedPayment,
+            subscription: updatedSubscription,
+        });
+
+        invoiceEmailSent = Boolean(invoice?.emailSentAt);
+
+    } catch (error) {
+
+        // Payment is already successful.
+        // Invoice failure must not reverse subscription activation.
+
+        console.error(
+            "INVOICE GENERATION / EMAIL FAILED:",
+            error
+        );
+    }
+
+    // ======================================
+    // 15. RETURN RESPONSE
     // ======================================
 
     return {
         payment: updatedPayment,
         subscription: updatedSubscription,
+
         alreadyVerified: alreadyPaid,
+
+        invoice: invoice
+            ? {
+                invoiceNumber: invoice.invoiceNumber,
+                emailSent: invoiceEmailSent,
+            }
+            : {
+                invoiceNumber: null,
+                emailSent: false,
+            },
+
         message:
             "Payment verified and subscription activated successfully.",
     };

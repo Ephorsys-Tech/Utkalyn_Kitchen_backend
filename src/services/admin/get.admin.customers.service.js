@@ -92,7 +92,7 @@ const getAdminCustomersService = async (query = {}) => {
     ] = await Promise.all([
         CustomerModel.find(filter)
             .select(
-                "fullName email phone altPhone profileImage isActive isBlocked accountStatus isPhoneVerified isEmailVerified createdAt lastLogin"
+                "customerId fullName email phone altPhone profileImage isActive isBlocked accountStatus isPhoneVerified isEmailVerified createdAt lastLogin"
             )
             .sort({ createdAt: -1 })
             .skip(skip)
