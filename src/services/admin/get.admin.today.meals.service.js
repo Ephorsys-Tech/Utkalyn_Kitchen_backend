@@ -1,5 +1,5 @@
-import Subscription from "../../model/subscription.model.js";
 
+import Subscription from "../../model/subscription.model.js";
 
 const BUSINESS_TIMEZONE = "Asia/Kolkata";
 
@@ -77,24 +77,43 @@ const getAdminTodayMealsService = async () => {
             ? subscription.skippedDates
             : [];
 
-        // A skipped subscription date is excluded from both meal counts.
-        if (skippedDates.includes(today)) {
+        // Exclude subscriptions skipped for today.
+        const isSkippedToday = skippedDates.some((date) => {
+            if (date instanceof Date) {
+                return new Intl.DateTimeFormat("en-CA", {
+                    timeZone: BUSINESS_TIMEZONE,
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                }).format(date) === today;
+            }
+
+            return String(date).slice(0, 10) === today;
+        });
+
+        if (isSkippedToday) {
             result.skippedSubscriptions += 1;
             return;
         }
 
-        const mealPreference = Subscription.packageSnapshot?.mealPreference;
-        const foodPreference = Subscription.foodPreference;
+        // Read data from the individual subscription.
+        const mealPreference =
+            subscription.packageSnapshot?.mealPreference;
+
+        const foodPreference =
+            subscription.foodPreference;
 
         if (!["veg", "nonVeg"].includes(foodPreference)) {
             return;
         }
 
         const hasLunch =
-            mealPreference === "both" || mealPreference === "lunch";
+            mealPreference === "both" ||
+            mealPreference === "lunch";
 
         const hasDinner =
-            mealPreference === "both" || mealPreference === "dinner";
+            mealPreference === "both" ||
+            mealPreference === "dinner";
 
         if (!hasLunch && !hasDinner) {
             return;
@@ -111,7 +130,8 @@ const getAdminTodayMealsService = async () => {
         }
     });
 
-    result.totalMeals = result.lunch.total + result.dinner.total;
+    result.totalMeals =
+        result.lunch.total + result.dinner.total;
 
     return result;
 };
